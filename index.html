@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PinDrop Picker — 물리 엔진 점심·커피 내기 핀볼 룰렛</title>
+  <meta name="description" content="물리 엔진 구슬 떨어뜨리기로 오늘의 점심 메뉴, 커피 내기, 발표 순서를 정하는 무서버 실시간 웹서비스" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">PINBALL ROULETTE</span>
+        <h1>PinDrop Picker</h1>
+        <p class="subtitle">구슬이 부딪히며 결정하는 오늘의 점심·커피 내기 물리 핀볼</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-sound" class="btn btn-ghost" type="button" aria-pressed="true" title="효과음 켜기/끄기">
+          🔊 효과음 ON
+        </button>
+        <button id="btn-share" class="btn btn-outline" type="button" title="현재 항목이 담긴 공유 링크 복사">
+          🔗 보드 링크 복사
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Physics Pinball Stage -->
+      <section class="stage-card" aria-label="핀볼 추첨 보드">
+        <div class="stage-header">
+          <div class="preset-bar" role="group" aria-label="빠른 프리셋">
+            <button class="chip active" data-preset="lunch" type="button">🍱 점심 메뉴</button>
+            <button class="chip" data-preset="coffee" type="button">☕ 커피 내기</button>
+            <button class="chip" data-preset="order" type="button">🎤 발표 순서</button>
+            <button class="chip" data-preset="penalty" type="button">🎲 벌칙 정하기</button>
+          </div>
+          <span class="hint-pill">보드를 클릭하면 원하는 위치에서 투하!</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="pinball-canvas" width="640" height="560"></canvas>
+          <div id="result-banner" class="result-banner hidden" role="status" aria-live="polite">
+            <span class="result-label">🎉 오늘의 당첨!</span>
+            <strong id="result-text" class="result-value">-</strong>
+          </div>
+        </div>
+
+        <div class="stage-controls">
+          <button id="btn-drop" class="btn btn-primary" type="button">
+            ⚡ 구슬 떨어뜨리기 (Space)
+          </button>
+          <button id="btn-shuffle" class="btn btn-ghost" type="button">
+            🔀 슬롯 섞기
+          </button>
+        </div>
+      </section>
+
+      <!-- Right: Item Editor & History -->
+      <aside class="sidebar">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>후보 항목 (<span id="item-count">0</span>/10)</h2>
+            <button id="btn-reset" class="text-btn" type="button">초기화</button>
+          </div>
+          <form id="add-form" class="add-form">
+            <input
+              id="item-input"
+              type="text"
+              maxlength="16"
+              placeholder="예: 마라탕, 김과장 (최대 16자)"
+              autocomplete="off"
+              required
+            />
+            <button class="btn btn-secondary" type="submit">추가</button>
+          </form>
+          <ul id="item-list" class="item-list" aria-label="후보 목록"></ul>
+          <p class="panel-note">최소 2개 ~ 최대 10개까지 지원하며 브라우저에 자동 저장됩니다.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>최근 당첨 기록</h2>
+            <button id="btn-clear-history" class="text-btn" type="button">지우기</button>
+          </div>
+          <ul id="history-list" class="history-list">
+            <li class="empty-state">아직 추첨 기록이 없습니다.</li>
+          </ul>
+        </section>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="physics.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
