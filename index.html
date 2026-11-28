@@ -19,7 +19,7 @@
         <button id="btn-sound" class="btn btn-ghost" type="button" aria-pressed="true" title="효과음 켜기/끄기">
           🔊 효과음 ON
         </button>
-        <button id="btn-share" class="btn btn-outline" type="button" title="현재 항목이 담긴 공유 링크 복사">
+        <button id="btn-share" class="btn btn-outline" type="button" title="현재 항목과 설정이 담긴 공유 링크 복사">
           🔗 보드 링크 복사
         </button>
       </div>
@@ -35,7 +35,7 @@
             <button class="chip" data-preset="order" type="button">🎤 발표 순서</button>
             <button class="chip" data-preset="penalty" type="button">🎲 벌칙 정하기</button>
           </div>
-          <span class="hint-pill">보드를 클릭하면 원하는 위치에서 투하!</span>
+          <span id="hint-pill" class="hint-pill">보드를 클릭하면 원하는 위치에서 투하!</span>
         </div>
 
         <div class="canvas-wrap">
@@ -56,8 +56,58 @@
         </div>
       </section>
 
-      <!-- Right: Item Editor & History -->
+      <!-- Right: Settings, Item Editor & History -->
       <aside class="sidebar">
+        <section class="panel settings-panel">
+          <div class="panel-head">
+            <h2>🎲 공정성 · 보드 길이 설정</h2>
+            <span class="badge-mini">ANTI-RIGGING</span>
+          </div>
+
+          <div class="setting-group">
+            <span class="setting-label">핀볼 보드 길이</span>
+            <div class="seg-control" role="group" aria-label="보드 길이 선택">
+              <button class="seg-btn active" data-rows="8" type="button">기본 (8줄)</button>
+              <button class="seg-btn" data-rows="12" type="button">긴 보드 (12줄)</button>
+              <button class="seg-btn" data-rows="16" type="button">초장거리 (16줄)</button>
+            </div>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div>
+                <strong>🙈 블라인드 모드</strong>
+                <span>착지 전까지 하단 슬롯을 ???로 가림</span>
+              </div>
+              <input id="opt-blind" type="checkbox" />
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <strong>🎯 랜덤 위치 투하</strong>
+                <span>조준 불가 · 무작위 X좌표 및 속도 투하</span>
+              </div>
+              <input id="opt-random-drop" type="checkbox" />
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <strong>🔀 매 판 자동 셔플</strong>
+                <span>구슬을 떨어뜨릴 때마다 슬롯 순서 재배치</span>
+              </div>
+              <input id="opt-auto-shuffle" type="checkbox" />
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <strong>🌪️ 카오스 범퍼 &amp; 돌풍</strong>
+                <span>중앙 반사 범퍼와 미세 돌풍으로 예측 차단</span>
+              </div>
+              <input id="opt-chaos" type="checkbox" />
+            </label>
+          </div>
+        </section>
+
         <section class="panel">
           <div class="panel-head">
             <h2>후보 항목 (<span id="item-count">0</span>/10)</h2>

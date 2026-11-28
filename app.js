@@ -1,5 +1,5 @@
 /**
- * PinDropApp: State management, LocalStorage persistence, URL query sync
+ * PinDropApp: State management, Anti-Rigging settings, LocalStorage, URL query sync
  */
 (() => {
   const STORAGE_KEY = 'pindrop_picker_state_v1';
@@ -17,6 +17,12 @@
   const els = {
     canvas: document.getElementById('pinball-canvas'),
     presetChips: document.querySelectorAll('.chip[data-preset]'),
+    segButtons: document.querySelectorAll('.seg-btn[data-rows]'),
+    optBlind: document.getElementById('opt-blind'),
+    optRandomDrop: document.getElementById('opt-random-drop'),
+    optAutoShuffle: document.getElementById('opt-auto-shuffle'),
+    optChaos: document.getElementById('opt-chaos'),
+    hintPill: document.getElementById('hint-pill'),
     btnDrop: document.getElementById('btn-drop'),
     btnShuffle: document.getElementById('btn-shuffle'),
     btnSound: document.getElementById('btn-sound'),
@@ -45,6 +51,9 @@
   function loadState() {
     const params = new URLSearchParams(window.location.search);
     const sharedItems = params.get('items');
+    const rowsParam = Number(params.get('rows'));
+    const validRows = [8, 12, 16].includes(rowsParam) ? rowsParam : 8;
+
     if (sharedItems) {
       const parsed = sharedItems.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10);
       if (parsed.length >= 2) {
@@ -52,7 +61,12 @@
           mode: 'custom',
           items: parsed,
           history: [],
-          soundEnabled: true
+          soundEnabled: true,
+          boardRows: validRows,
+          blindMode: params.get('blind') === '1',
+          randomDrop: params.get('rand') === '1',
+          autoShuffle: params.get('shuffle') === '1',
+          chaosMode: params.get('chaos') === '1'
         };
       }
     }
@@ -66,7 +80,12 @@
             mode: saved.mode || 'lunch',
             items: saved.items.slice(0, 10),
             history: Array.isArray(saved.history) ? saved.history.slice(0, 12) : [],
-            soundEnabled: saved.soundEnabled !== false
+            soundEnabled: saved.soundEnabled !== false,
+            boardRows: [8, 12, 16].includes(saved.boardRows) ? saved.boardRows : 8,
+            blindMode: Boolean(saved.blindMode),
+            randomDrop: Boolean(saved.randomDrop),
+            autoShuffle: Boolean(saved.autoShuffle),
+            chaosMode: Boolean(saved.chaosMode)
           };
         }
       }
@@ -76,7 +95,12 @@
       mode: 'lunch',
       items: [...PRESETS.lunch],
       history: [],
-      soundEnabled: true
+      soundEnabled: true,
+      boardRows: 8,
+      blindMode: false,
+      randomDrop: false,
+      autoShuffle: false,
+      chaosMode: false
     };
   }
 
@@ -106,6 +130,13 @@
     state.history = state.history.slice(0, 12);
     saveState();
     renderHistory();
+  }
+
+  function shuffleItemsArray() {
+    for (let i = state.items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [state.items[i], state.items[j]] = [state.items[j], state.items[i]];
+    }
   }
 
   function renderItems() {
@@ -182,11 +213,41 @@
     });
   }
 
+  function renderSettings() {
+    els.segButtons.forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.rows) === state.boardRows);
+    });
+    els.optBlind.checked = state.blindMode;
+    els.optRandomDrop.checked = state.randomDrop;
+    els.optAutoShuffle.checked = state.autoShuffle;
+    els.optChaos.checked = state.chaosMode;
+    els.hintPill.textContent = state.randomDrop
+      ? '🎲 랜덤 투하 모드 활성 (위치 조작 불가)'
+      : '보드를 클릭하면 원하는 위치에서 투하!';
+  }
+
   function syncBoard() {
     engine.setItems(state.items);
+    engine.setConfig({
+      boardRows: state.boardRows,
+      blindMode: state.blindMode,
+      randomDrop: state.randomDrop,
+      chaosMode: state.chaosMode
+    });
     saveState();
     renderItems();
     renderPresets();
+    renderSettings();
+  }
+
+  function triggerDrop() {
+    els.resultBanner.classList.add('hidden');
+    audio.ensureContext();
+    if (state.autoShuffle) {
+      shuffleItemsArray();
+      syncBoard();
+    }
+    engine.dropMarble();
   }
 
   // Event bindings
@@ -199,6 +260,36 @@
       els.resultBanner.classList.add('hidden');
       syncBoard();
     });
+  });
+
+  els.segButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rows = Number(btn.dataset.rows);
+      if (![8, 12, 16].includes(rows)) return;
+      state.boardRows = rows;
+      els.resultBanner.classList.add('hidden');
+      syncBoard();
+    });
+  });
+
+  els.optBlind.addEventListener('change', (e) => {
+    state.blindMode = e.target.checked;
+    syncBoard();
+  });
+
+  els.optRandomDrop.addEventListener('change', (e) => {
+    state.randomDrop = e.target.checked;
+    syncBoard();
+  });
+
+  els.optAutoShuffle.addEventListener('change', (e) => {
+    state.autoShuffle = e.target.checked;
+    saveState();
+  });
+
+  els.optChaos.addEventListener('change', (e) => {
+    state.chaosMode = e.target.checked;
+    syncBoard();
   });
 
   els.addForm.addEventListener('submit', (e) => {
@@ -215,17 +306,10 @@
     syncBoard();
   });
 
-  els.btnDrop.addEventListener('click', () => {
-    els.resultBanner.classList.add('hidden');
-    audio.ensureContext();
-    engine.dropMarble();
-  });
+  els.btnDrop.addEventListener('click', triggerDrop);
 
   els.btnShuffle.addEventListener('click', () => {
-    for (let i = state.items.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [state.items[i], state.items[j]] = [state.items[j], state.items[i]];
-    }
+    shuffleItemsArray();
     syncBoard();
     showToast('슬롯 순서를 섞었습니다.');
   });
@@ -240,9 +324,15 @@
   els.btnShare.addEventListener('click', async () => {
     const url = new URL(window.location.href);
     url.searchParams.set('items', state.items.join(','));
+    url.searchParams.set('rows', String(state.boardRows));
+    if (state.blindMode) url.searchParams.set('blind', '1'); else url.searchParams.delete('blind');
+    if (state.randomDrop) url.searchParams.set('rand', '1'); else url.searchParams.delete('rand');
+    if (state.autoShuffle) url.searchParams.set('shuffle', '1'); else url.searchParams.delete('shuffle');
+    if (state.chaosMode) url.searchParams.set('chaos', '1'); else url.searchParams.delete('chaos');
+
     try {
       await navigator.clipboard.writeText(url.toString());
-      showToast('현재 보드 링크를 클립보드에 복사했습니다!');
+      showToast('현재 보드와 공정성 설정 링크를 복사했습니다!');
     } catch (_) {
       showToast('주소창 URL을 복사해 공유해주세요.');
     }
@@ -264,18 +354,14 @@
 
   els.canvas.addEventListener('mousemove', (e) => engine.setAimX(e.clientX));
   els.canvas.addEventListener('click', (e) => {
-    els.resultBanner.classList.add('hidden');
-    audio.ensureContext();
     engine.setAimX(e.clientX);
-    engine.dropMarble();
+    triggerDrop();
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && document.activeElement !== els.itemInput) {
       e.preventDefault();
-      els.resultBanner.classList.add('hidden');
-      audio.ensureContext();
-      engine.dropMarble();
+      triggerDrop();
     }
   });
 

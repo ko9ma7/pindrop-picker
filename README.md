@@ -2,14 +2,18 @@
 
 물리 엔진 구슬 떨어뜨리기(Plinko)로 점심 메뉴, 커피 내기, 발표 순서, 벌칙을 정하는 무서버(Zero-Backend) 실시간 웹서비스입니다.
 
+## 주요 공정성 & 커스텀 기능
+- **핀볼 보드 길이 선택**: 기본 `8줄` / 긴 보드 `12줄` / 초장거리 `16줄`로 낙하 거리와 변수를 확장할 수 있습니다.
+- **블라인드 모드 (`???`)**: 구슬이 착지하기 전까지 하단 슬롯 이름을 가려 결과 예측을 차단합니다.
+- **랜덤 위치 투하**: 수동 조준을 비활성화하고 무작위 X좌표와 초기 속도로 구슬을 투하합니다.
+- **매 판 자동 셔플**: 투하 직전 슬롯 순서를 자동으로 섞습니다.
+- **카오스 범퍼 & 돌풍**: 중앙 고탄성 범퍼와 미세 돌풍으로 궤적 예측을 차단합니다.
+
 ## 설계 아키텍처 (Design Specification)
 
 | 계층 | 파일 | 핵심 책임 |
 | :--- | :--- | :--- |
-| View & Layout | `index.html`, `style.css` | 반응형 2컬럼 레이아웃, 프리셋 칩, 후보 편집기, 결과 배너 |
-| Physics & Render | `physics.js` | 고정 `dt` 클램핑, 중력·반발 계수(`0.62`), 원-원 충돌 법선 반사, 콘페티 파티클 |
-| Audio Synth | `audio.js` | Web Audio API 펜타토닉 음계 실시간 합성, 25ms 스로틀링, 당첨 팡파르 |
-| State & Sync | `app.js` | `State` 객체 관리, `localStorage` 영속성, `URLSearchParams(?items=...)` 공유 |
-
-## 로컬 실행
-정적 파일 서버 또는 `index.html` 직접 열기로 즉시 실행됩니다.
+| View & Layout | `index.html`, `style.css` | 반응형 2컬럼 레이아웃, 프리셋 칩, 공정성 설정 패널, 결과 배너 |
+| Physics & Render | `physics.js` | 가변 보드 길이(`8/12/16줄`), 범퍼·돌풍, 블라인드 슬롯 렌더링 |
+| Audio Synth | `audio.js` | Web Audio API 펜타토닉 음계 실시간 합성, 25ms 스로틀링 |
+| State & Sync | `app.js` | `State` 객체 관리, `localStorage` 영속성, `URLSearchParams` 설정 공유 |

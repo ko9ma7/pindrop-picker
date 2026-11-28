@@ -1,5 +1,5 @@
 /**
- * PinDropEngine: 2D Plinko physics + Canvas renderer + Confetti burst
+ * PinDropEngine: 2D Plinko physics + Canvas renderer + Confetti + Chaos Bumpers & Blind Mode
  */
 class PinDropEngine {
   constructor(canvas, audio, onWin) {
@@ -9,11 +9,17 @@ class PinDropEngine {
     this.onWin = onWin;
 
     this.width = canvas.width;
-    this.height = canvas.height;
     this.slotHeight = 76;
     this.gravity = 960;
     this.restitution = 0.62;
     this.drag = 0.998;
+
+    this.config = {
+      boardRows: 8,
+      blindMode: false,
+      randomDrop: false,
+      chaosMode: false
+    };
 
     this.items = [];
     this.palette = [
@@ -22,22 +28,46 @@ class PinDropEngine {
     ];
 
     this.pegs = [];
+    this.bumpers = [];
     this.marble = null;
     this.confetti = [];
     this.hoveredX = this.width / 2;
+    this.revealed = true;
+    this.windPhase = 0;
     this.lastTime = 0;
     this.rafId = null;
 
-    this.buildPegs();
+    this.applyBoardSize();
   }
 
   setItems(items) {
     this.items = [...items];
   }
 
+  setConfig(partial) {
+    const prevRows = this.config.boardRows;
+    const prevChaos = this.config.chaosMode;
+    this.config = { ...this.config, ...partial };
+    if (partial.blindMode !== undefined) {
+      this.revealed = !this.config.blindMode;
+    }
+    if (prevRows !== this.config.boardRows || prevChaos !== this.config.chaosMode) {
+      this.marble = null;
+      this.applyBoardSize();
+    }
+  }
+
+  applyBoardSize() {
+    const rows = this.config.boardRows;
+    this.height = 176 + rows * 48;
+    this.canvas.height = this.height;
+    this.buildPegs();
+    this.buildBumpers();
+  }
+
   buildPegs() {
     this.pegs = [];
-    const rows = 8;
+    const rows = this.config.boardRows;
     const startY = 86;
     const rowGap = 48;
     const colGap = 58;
@@ -57,21 +87,50 @@ class PinDropEngine {
     }
   }
 
+  buildBumpers() {
+    this.bumpers = [];
+    if (!this.config.chaosMode) return;
+
+    const midY = 86 + Math.floor(this.config.boardRows * 0.45) * 48 + 24;
+    this.bumpers.push(
+      { x: this.width * 0.3, y: midY, r: 16, flash: 0 },
+      { x: this.width * 0.7, y: midY, r: 16, flash: 0 }
+    );
+    if (this.config.boardRows >= 12) {
+      const lowerY = 86 + Math.floor(this.config.boardRows * 0.75) * 48 + 24;
+      this.bumpers.push({ x: this.width * 0.5, y: lowerY, r: 18, flash: 0 });
+    }
+  }
+
   setAimX(clientX) {
+    if (this.config.randomDrop) return;
     const rect = this.canvas.getBoundingClientRect();
     const scaleX = this.width / rect.width;
     const x = (clientX - rect.left) * scaleX;
     this.hoveredX = Math.max(36, Math.min(this.width - 36, x));
   }
 
-  dropMarble(customX = null) {
+  dropMarble() {
     if (this.items.length < 2) return;
-    const baseX = customX !== null ? customX : this.hoveredX;
-    const jitter = (Math.random() - 0.5) * 14;
+    if (this.config.blindMode) {
+      this.revealed = false;
+    }
+
+    let startX;
+    let initVx;
+    if (this.config.randomDrop) {
+      startX = 48 + Math.random() * (this.width - 96);
+      initVx = (Math.random() - 0.5) * 200;
+    } else {
+      const jitter = (Math.random() - 0.5) * 16;
+      startX = Math.max(36, Math.min(this.width - 36, this.hoveredX + jitter));
+      initVx = (Math.random() - 0.5) * 50;
+    }
+
     this.marble = {
-      x: Math.max(36, Math.min(this.width - 36, baseX + jitter)),
+      x: startX,
       y: 28,
-      vx: (Math.random() - 0.5) * 45,
+      vx: initVx,
       vy: 30,
       r: 11,
       trail: []
@@ -79,9 +138,9 @@ class PinDropEngine {
   }
 
   spawnConfetti(x, y, color) {
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 36; i++) {
       const angle = -Math.PI + Math.random() * Math.PI;
-      const speed = 120 + Math.random() * 240;
+      const speed = 120 + Math.random() * 250;
       this.confetti.push({
         x,
         y,
@@ -107,9 +166,39 @@ class PinDropEngine {
     this.rafId = requestAnimationFrame(tick);
   }
 
+  resolveCircleCollision(m, body, restitution, extraJitter = 18) {
+    const dx = m.x - body.x;
+    const dy = m.y - body.y;
+    const distSq = dx * dx + dy * dy;
+    const minDist = m.r + body.r;
+
+    if (distSq < minDist * minDist && distSq > 0.0001) {
+      const dist = Math.sqrt(distSq);
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      const overlap = minDist - dist;
+      m.x += nx * overlap;
+      m.y += ny * overlap;
+
+      const dot = m.vx * nx + m.vy * ny;
+      if (dot < 0) {
+        m.vx = (m.vx - 2 * dot * nx) * restitution + (Math.random() - 0.5) * extraJitter;
+        m.vy = (m.vy - 2 * dot * ny) * restitution;
+        body.flash = 1.0;
+        this.audio.playPegHit(Math.hypot(m.vx, m.vy));
+      }
+    }
+  }
+
   update(dt) {
+    this.windPhase += dt * 2.4;
+
     for (const peg of this.pegs) {
       if (peg.flash > 0) peg.flash = Math.max(0, peg.flash - dt * 3.5);
+    }
+    for (const b of this.bumpers) {
+      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 3.5);
     }
 
     for (let i = this.confetti.length - 1; i >= 0; i--) {
@@ -127,6 +216,11 @@ class PinDropEngine {
     m.trail.push({ x: m.x, y: m.y });
     if (m.trail.length > 14) m.trail.shift();
 
+    if (this.config.chaosMode) {
+      const windX = Math.sin(this.windPhase) * 140;
+      m.vx += windX * dt;
+    }
+
     m.vy += this.gravity * dt;
     m.vx *= this.drag;
     m.vy *= this.drag;
@@ -142,35 +236,14 @@ class PinDropEngine {
       m.vx = -Math.abs(m.vx) * this.restitution;
     }
 
-    // Peg circle-circle collision
     for (const peg of this.pegs) {
-      const dx = m.x - peg.x;
-      const dy = m.y - peg.y;
-      const distSq = dx * dx + dy * dy;
-      const minDist = m.r + peg.r;
-
-      if (distSq < minDist * minDist && distSq > 0.0001) {
-        const dist = Math.sqrt(distSq);
-        const nx = dx / dist;
-        const ny = dy / dist;
-
-        // Separate overlap
-        const overlap = minDist - dist;
-        m.x += nx * overlap;
-        m.y += ny * overlap;
-
-        // Reflect velocity along normal
-        const dot = m.vx * nx + m.vy * ny;
-        if (dot < 0) {
-          m.vx = (m.vx - 2 * dot * nx) * this.restitution + (Math.random() - 0.5) * 18;
-          m.vy = (m.vy - 2 * dot * ny) * this.restitution;
-          peg.flash = 1.0;
-          this.audio.playPegHit(Math.hypot(m.vx, m.vy));
-        }
-      }
+      this.resolveCircleCollision(m, peg, this.restitution, 20);
+    }
+    for (const bumper of this.bumpers) {
+      this.resolveCircleCollision(m, bumper, 1.12, 60);
     }
 
-    // Slot divider collision & landing check
+    // Slot landing check
     const slotTop = this.height - this.slotHeight;
     if (m.y + m.r >= slotTop + 14) {
       const count = Math.max(2, this.items.length);
@@ -179,6 +252,7 @@ class PinDropEngine {
       const winner = this.items[idx];
       const color = this.palette[idx % this.palette.length];
 
+      this.revealed = true;
       this.spawnConfetti(m.x, slotTop, color);
       this.audio.playWinFanfare();
       this.marble = null;
@@ -200,19 +274,32 @@ class PinDropEngine {
       ctx.stroke();
     }
 
-    // Aim guide at top
+    // Top aim guide or random drop zone
     if (!this.marble) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(this.hoveredX, 16);
-      ctx.lineTo(this.hoveredX, 68);
-      ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(this.hoveredX, 24, 9, 0, Math.PI * 2);
-      ctx.fill();
+      if (this.config.randomDrop) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.setLineDash([5, 4]);
+        ctx.fillRect(40, 12, this.width - 80, 26);
+        ctx.strokeRect(40, 12, this.width - 80, 26);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = '700 12px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🎲 랜덤 투하 구역 (어디서 떨어질지 모름)', this.width / 2, 25);
+      } else {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(this.hoveredX, 16);
+        ctx.lineTo(this.hoveredX, 68);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(this.hoveredX, 24, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -232,15 +319,30 @@ class PinDropEngine {
       ctx.shadowBlur = 0;
     }
 
-    // Draw bottom slots
+    // Draw chaos bumpers
+    for (const b of this.bumpers) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = b.flash > 0 ? '#f472b6' : 'rgba(244, 114, 182, 0.28)';
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = '#f472b6';
+      ctx.shadowBlur = b.flash > 0 ? 18 : 6;
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Draw bottom slots (respecting blindMode)
     const count = Math.max(2, this.items.length);
     const slotTop = this.height - this.slotHeight;
     const innerW = this.width - 28;
     const slotW = innerW / count;
+    const hideLabels = this.config.blindMode && !this.revealed;
 
     for (let i = 0; i < count; i++) {
       const sx = 14 + i * slotW;
-      const color = this.palette[i % this.palette.length];
+      const color = hideLabels ? '#64748b' : this.palette[i % this.palette.length];
 
       ctx.fillStyle = `${color}22`;
       ctx.fillRect(sx + 2, slotTop, slotW - 4, this.slotHeight - 10);
@@ -248,15 +350,19 @@ class PinDropEngine {
       ctx.fillStyle = color;
       ctx.fillRect(sx + 2, slotTop, slotW - 4, 4);
 
-      // Slot label
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = hideLabels ? '#94a3b8' : '#f8fafc';
       ctx.font = count > 6 ? '600 11px Pretendard, sans-serif' : '700 13px Pretendard, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const label = this.items[i] || '';
-      const maxChars = count > 7 ? 4 : count > 5 ? 6 : 9;
-      const clipped = label.length > maxChars ? `${label.slice(0, maxChars - 1)}…` : label;
-      ctx.fillText(clipped, sx + slotW / 2, slotTop + this.slotHeight / 2);
+
+      if (hideLabels) {
+        ctx.fillText('???', sx + slotW / 2, slotTop + this.slotHeight / 2);
+      } else {
+        const label = this.items[i] || '';
+        const maxChars = count > 7 ? 4 : count > 5 ? 6 : 9;
+        const clipped = label.length > maxChars ? `${label.slice(0, maxChars - 1)}…` : label;
+        ctx.fillText(clipped, sx + slotW / 2, slotTop + this.slotHeight / 2);
+      }
     }
 
     // Draw marble + trail
