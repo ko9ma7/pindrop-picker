@@ -269,27 +269,32 @@
       state.boardRows = rows;
       els.resultBanner.classList.add('hidden');
       syncBoard();
+      showToast(`핀볼 보드 길이를 ${rows}줄로 변경했습니다.`);
     });
   });
 
   els.optBlind.addEventListener('change', (e) => {
     state.blindMode = e.target.checked;
     syncBoard();
+    showToast(state.blindMode ? '블라인드 모드 ON: 슬롯이 ???로 가려집니다.' : '블라인드 모드 OFF: 슬롯이 공개됩니다.');
   });
 
   els.optRandomDrop.addEventListener('change', (e) => {
     state.randomDrop = e.target.checked;
     syncBoard();
+    showToast(state.randomDrop ? '랜덤 투하 ON: 무작위 위치에서 떨어집니다.' : '랜덤 투하 OFF: 원하는 위치를 클릭해 투하하세요.');
   });
 
   els.optAutoShuffle.addEventListener('change', (e) => {
     state.autoShuffle = e.target.checked;
     saveState();
+    showToast(state.autoShuffle ? '매 판 자동 셔플 ON' : '매 판 자동 셔플 OFF');
   });
 
   els.optChaos.addEventListener('change', (e) => {
     state.chaosMode = e.target.checked;
     syncBoard();
+    showToast(state.chaosMode ? '카오스 범퍼 & 돌풍 ON!' : '카오스 범퍼 & 돌풍 OFF');
   });
 
   els.addForm.addEventListener('submit', (e) => {
